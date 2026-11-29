@@ -7,8 +7,10 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -177,6 +179,178 @@ class SchemaTests(unittest.TestCase):
     def test_unknown_keyword_is_an_error(self):
         with self.assertRaises(minischema.SchemaError):
             minischema.validate({}, {"type": "object", "requird": ["x"]})
+
+
+OK_HEAD = lambda url: (200, 1048576)  # the example's sizeBytes
+BOT = "s96games-site-deployer[bot]"
+
+
+def git(cwd, *args):
+    subprocess.run(["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.test",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True, text=True)
+
+
+class SiteRepo:
+    """A temporary git repo with games/example and games/other, committed as the base."""
+
+    def __init__(self):
+        self.tmp = tempfile.mkdtemp()
+        self.root = os.path.join(self.tmp, "site")
+        os.makedirs(os.path.join(self.root, "games"))
+        shutil.copytree(FIXTURE, os.path.join(self.root, "games", "example"))
+        shutil.copytree(FIXTURE, os.path.join(self.root, "games", "other"))
+        other = os.path.join(self.root, "games", "other", "game.json")
+        with open(other, encoding="utf-8") as f:
+            data = json.load(f)
+        data["slug"] = "other"
+        with open(other, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "base")
+        self.base = subprocess.run(["git", "-C", self.root, "rev-parse", "HEAD"],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+
+    def branch(self, name, changes):
+        """Reset to base, apply changes (path -> bytes/str, or None to delete), commit on a branch."""
+        git(self.root, "checkout", "-q", "-B", name, self.base)
+        for rel, content in changes.items():
+            full = os.path.join(self.root, rel)
+            if content is None:
+                os.remove(full)
+                continue
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            mode = "wb" if isinstance(content, bytes) else "w"
+            with open(full, mode, **({} if mode == "wb" else {"encoding": "utf-8"})) as f:
+                f.write(content)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", f"change on {name}", "--allow-empty")
+
+    def check(self, ref, author, head=OK_HEAD):
+        return site.check_site(self.root, self.base, ref, author, head_apk=head)
+
+    def close(self):
+        shutil.rmtree(self.tmp)
+
+
+def _tagline(text):
+    with open(os.path.join(FIXTURE, "game.json"), encoding="utf-8") as f:
+        data = json.load(f)
+    data["tagline"] = text
+    return json.dumps(data)
+
+
+class CheckTests(unittest.TestCase):
+    def setUp(self):
+        self.repo = SiteRepo()
+        self.addCleanup(self.repo.close)
+
+    def test_clean_site_passes(self):
+        self.assertEqual(site.check_site(self.repo.root), [])
+
+    def test_bot_pr_only_own_game(self):
+        self.repo.branch("deploy/example-v1.2.0", {"games/example/game.json": _tagline("New tagline.")})
+        self.assertEqual(self.repo.check("deploy/example-v1.2.0", BOT), [])
+
+        self.repo.branch("deploy/example-v1.2.0", {
+            "games/example/game.json": _tagline("New tagline."),
+            "games/other/game.json": _tagline("Sneaky."),
+        })
+        errs = self.repo.check("deploy/example-v1.2.0", BOT)
+        self.assertTrue(any("may only change games/example/" in m and "games/other/game.json" in m
+                            for _, m in errs), errs)
+
+        self.repo.branch("deploy/example-v1.2.0", {"README.md": "changed\n"})
+        errs = self.repo.check("deploy/example-v1.2.0", BOT)
+        self.assertTrue(any("README.md" in m for _, m in errs), errs)
+
+    def test_branch_name_must_match_slug(self):
+        change = {"games/example/game.json": _tagline("Name test.")}
+        self.repo.branch("deploy/example-v1.2.0", change)
+        self.assertEqual(self.repo.check("deploy/example-v1.2.0", BOT), [])
+        for ref in ["deploy/Example-v1.2.0", "deploy/example", "deploy/example-v1.2",
+                    "deploy/example-v1.2.0-rc1", "feature/example"]:
+            self.repo.branch(ref, change)
+            errs = self.repo.check(ref, BOT)
+            self.assertTrue(any("must match deploy/<slug>-v<x.y.z>" in m for _, m in errs), (ref, errs))
+        self.repo.branch("deploy/other-v1.2.0", change)
+        errs = self.repo.check("deploy/other-v1.2.0", BOT)
+        self.assertTrue(any("may only change games/other/" in m for _, m in errs), errs)
+
+    def test_human_pr_any_path(self):
+        self.repo.branch("docs/readme", {"README.md": "docs\n", "games/example/game.json": _tagline("Human.")})
+        self.assertEqual(self.repo.check("docs/readme", "someone"), [])
+        self.repo.branch("docs/readme", {"README.md": "docs\n"})
+        self.assertEqual(self.repo.check("docs/readme", "someone"), [])
+        # A human PR on a deploy/ branch is held to the bot rule.
+        self.repo.branch("deploy/example-v1.2.0", {"README.md": "docs\n"})
+        self.assertTrue(self.repo.check("deploy/example-v1.2.0", "someone"))
+
+    def test_file_types_and_sizes(self):
+        cases = {
+            "txt": ({"games/example/notes.txt": "x"}, "file type .txt is not allowed"),
+            "name": ({"games/example/shots/Shot.webp": b"x"}, "must match"),
+            "big-file": ({"games/example/big.png": b"0" * (600 * 1024)}, "over the 512 KB file limit"),
+            "big-game": ({f"games/example/extra/f{i}.webp": b"0" * 500000 for i in range(13)},
+                         "over the 6 MB limit for one game"),
+        }
+        for label, (changes, expect) in cases.items():
+            with self.subTest(label):
+                self.repo.branch(f"case-{label}", changes)
+                errs = self.repo.check(f"case-{label}", "someone")
+                self.assertTrue(any(expect in m for _, m in errs), errs)
+                git(self.repo.root, "checkout", "-q", "main")
+
+    def test_svg_rejected(self):
+        for ext in ("svg", "html", "js"):
+            with self.subTest(ext):
+                self.repo.branch(f"case-{ext}", {f"games/example/shots/x.{ext}": "<x/>"})
+                errs = self.repo.check(f"case-{ext}", "someone")
+                self.assertTrue(any(f".{ext} files are not allowed" in m for _, m in errs), errs)
+
+    def test_symlink_rejected(self):
+        link = os.path.join(self.repo.root, "games", "example", "shots", "link.webp")
+        os.symlink("/etc/hostname", link)
+        errs = site.check_site(self.repo.root)
+        self.assertTrue(any("symbolic links are not allowed" in m for _, m in errs), errs)
+
+    def test_missing_referenced_file(self):
+        os.remove(os.path.join(self.repo.root, "games", "example", "shots", "1.webp"))
+        errs = site.check_site(self.repo.root)
+        self.assertTrue(any("referenced file 'shots/1.webp' is missing" in m for _, m in errs), errs)
+
+    def test_apk_checked_only_for_changed_games(self):
+        calls = []
+
+        def head(url):
+            calls.append(url)
+            return (200, 1048576)
+
+        self.repo.branch("deploy/example-v1.2.0", {"games/example/game.json": _tagline("Head.")})
+        self.assertEqual(self.repo.check("deploy/example-v1.2.0", BOT, head=head), [])
+        self.assertEqual(calls, ["https://dl.example.test/example/apk/Example-v1.2.0.apk"])
+
+    def test_apk_answers_must_match(self):
+        self.repo.branch("deploy/example-v1.2.0", {"games/example/game.json": _tagline("Head.")})
+        errs = self.repo.check("deploy/example-v1.2.0", BOT, head=lambda u: (404, None))
+        self.assertTrue(any("answered 404, expected 200" in m for _, m in errs), errs)
+        errs = self.repo.check("deploy/example-v1.2.0", BOT, head=lambda u: (200, 999))
+        self.assertTrue(any("does not match sizeBytes 1048576" in m for _, m in errs), errs)
+
+    def test_no_network_without_base(self):
+        def no_head(url):
+            raise AssertionError("no APK request without --base-sha")
+        self.assertEqual(site.check_site(self.repo.root, head_apk=no_head), [])
+
+    def test_fetch_apk_head_parses_curl(self):
+        fake = subprocess.CompletedProcess([], 0, "HTTP/2 200\r\ncontent-length: 1048576\r\n\r\n", "")
+        with mock.patch.object(site.subprocess, "run", return_value=fake):
+            self.assertEqual(site.fetch_apk_head("https://x.test/a.apk"), (200, 1048576))
+
+    def test_annotation_escaping(self):
+        self.assertEqual(site.annotation("games/x/game.json", "a\nb%"),
+                         "::error file=games/x/game.json::a%0Ab%25")
+        self.assertEqual(site.annotation(None, "plain"), "::error::plain")
 
 
 if __name__ == "__main__":

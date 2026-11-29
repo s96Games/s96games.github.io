@@ -460,6 +460,35 @@ class BuildTests(unittest.TestCase):
         self.assertIn("Coming soon", self.read("index.html"))
         self.assertIsNone(json.loads(self.read("games.json"))[0]["version"])
 
+    def test_coming_soon_hides_install_steps(self):
+        # The game repo writes the steps for a version; without a release it fills in x.y.z.
+        steps = ["Download Example-vx.y.z.apk below on your phone.", "Open it.", "Tap Install."]
+        self.add_game("example", {"release": None, "install": steps})
+        self.build()
+        page = self.read("example/index.html")
+        self.assertNotIn("x.y.z", page)
+        self.assertNotIn("apk below", page)
+        self.assertNotIn('id="install-h"', page)
+        self.assertIn("Coming soon", page)
+        self.add_game("released", {"install": [s.replace("x.y.z", "1.2.0") for s in steps]})
+        self.build()
+        page = self.read("released/index.html")
+        self.assertIn('<h2 id="install-h">Install</h2>', page)
+        self.assertIn("Download Example-v1.2.0.apk below on your phone.", page)
+
+    def test_seeded_games_coming_soon_has_no_placeholder(self):
+        # The real games/ folder: a page without a release shows no x.y.z anywhere.
+        out = os.path.join(self.tmp, "real")
+        site.build(ROOT, out)
+        for slug in os.listdir(os.path.join(ROOT, "games")):
+            with open(os.path.join(ROOT, "games", slug, "game.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            with open(os.path.join(out, slug, "index.html"), encoding="utf-8") as f:
+                page = f.read()
+            if data["release"] is None:
+                self.assertNotIn("x.y.z", page, slug)
+                self.assertNotIn('id="install-h"', page, slug)
+
     def test_empty_release_and_history_names(self):
         self.add_game("example", {
             "release.name": "",

@@ -354,7 +354,8 @@ def render_game(data, has_privacy):
         whats_new=_whats_new(rel),
         features=_features(data["features"]),
         screenshots=_screenshots(data["screenshots"]),
-        install=_list_section("install-h", "Install", "ol", data["install"]),
+        # Install steps name the APK of a release ("Download …-v1.2.0.apk below"): none without one.
+        install=_list_section("install-h", "Install", "ol", data["install"]) if rel else "",
         privacy=_list_section("privacy-h", "Privacy", "ul", data["privacy"], privacy_link),
         history=_history(data["history"], rel),
     )

@@ -129,6 +129,13 @@ def _check_game(root, slug, game_dir, errors):
         problem = apk_url_problem(rel["apkUrl"], slug, rel["version"])
         if problem:
             errors.append((game_json, f"release.apkUrl {problem}"))
+    privacy = os.path.join(game_dir, "privacy.md")
+    if os.path.isfile(privacy) and not os.path.islink(privacy):
+        try:
+            with open(privacy, encoding="utf-8") as f:
+                minimd.to_html(f.read())
+        except (OSError, ValueError) as e:
+            errors.append((f"games/{slug}/privacy.md", f"does not render: {e}"))
     for ref in refs:
         if not _inside(game_dir, ref):
             errors.append((game_json, f"referenced file {ref!r} is outside games/{slug}/"))
@@ -171,11 +178,12 @@ def fetch_apk_head(url):
 
 
 def _changed_paths(root, base_sha):
-    proc = subprocess.run(["git", "-C", root, "diff", "--name-only", "--no-renames", f"{base_sha}...HEAD"],
+    # -z: paths come unquoted, exactly as committed (git would quote unusual names otherwise).
+    proc = subprocess.run(["git", "-C", root, "diff", "-z", "--name-only", "--no-renames", f"{base_sha}...HEAD"],
                           capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"git diff against {base_sha} failed: {proc.stderr.strip()}")
-    return [p for p in proc.stdout.splitlines() if p]
+    return [p for p in proc.stdout.split("\0") if p]
 
 
 def check_site(root, base_sha=None, head_ref=None, author=None, head_apk=fetch_apk_head):
@@ -189,7 +197,9 @@ def check_site(root, base_sha=None, head_ref=None, author=None, head_apk=fetch_a
     errors = []
     games_dir = os.path.join(root, "games")
     slugs = []
-    if os.path.isdir(games_dir):
+    if os.path.islink(games_dir):
+        errors.append(("games", "games/ must be a folder, not a symbolic link"))
+    elif os.path.isdir(games_dir):
         for name in sorted(os.listdir(games_dir)):
             full = os.path.join(games_dir, name)
             if not os.path.isdir(full) or os.path.islink(full):

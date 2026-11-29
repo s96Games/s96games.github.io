@@ -346,6 +346,28 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(any("$.icon: does not match" in m for _, m in errs), errs)
         self.assertTrue(any("is outside games/example/" in m for _, m in errs), errs)
 
+    def test_games_folder_symlink_rejected(self):
+        games = os.path.join(self.repo.root, "games")
+        os.rename(games, os.path.join(self.repo.tmp, "elsewhere"))
+        os.symlink(os.path.join(self.repo.tmp, "elsewhere"), games)
+        errs = site.check_site(self.repo.root)
+        self.assertIn(("games", "games/ must be a folder, not a symbolic link"), errs)
+
+    def test_privacy_md_must_render(self):
+        with open(os.path.join(self.repo.root, "games", "example", "privacy.md"), "wb") as f:
+            f.write(b"# Privacy\n\n\xff\xfe not UTF-8\n")
+        errs = site.check_site(self.repo.root)
+        self.assertTrue(any(f == "games/example/privacy.md" and "does not render" in m for f, m in errs), errs)
+
+    def test_changed_paths_are_exact(self):
+        # Unusual names reach the path rules unquoted (git diff -z), as they were committed.
+        self.repo.branch("deploy/example-v1.2.0", {"games/example/caf\u00e9 \"x\".png": b"x"})
+        self.assertEqual(site._changed_paths(self.repo.root, self.repo.base),
+                         ["games/example/caf\u00e9 \"x\".png"])
+        errs = self.repo.check("deploy/example-v1.2.0", BOT)
+        self.assertFalse(any("may only change" in m for _, m in errs), errs)
+        self.assertTrue(any("must match" in m for _, m in errs), errs)  # the name rule still applies
+
     def test_missing_referenced_file(self):
         os.remove(os.path.join(self.repo.root, "games", "example", "shots", "1.webp"))
         errs = site.check_site(self.repo.root)

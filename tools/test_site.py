@@ -112,6 +112,8 @@ class SchemaTests(unittest.TestCase):
             (("install",), ["i"] * 7),
             (("privacy",), ["p" * 301]),
             (("history", 0, "version"), "1.1"),
+            (("history", 0, "name"), "n" * 81),
+            (("release", "name"), "n" * 81),
             (("release", "sha256"), "ABCDEF" + "0" * 58),        # upper case is refused
             (("release", "sha256"), "0" * 63),
             (("release", "date"), "2026-12-5"),
@@ -139,6 +141,8 @@ class SchemaTests(unittest.TestCase):
         doc["screenshots"][0]["alt"] = "a" * 160
         doc["screenshots"][0]["w"] = 4000
         doc["release"]["sizeBytes"] = 134217728
+        doc["release"]["name"] = ""                 # some CHANGELOG sections have no name
+        doc["history"][0]["name"] = ""
         self.assertEqual(errors_for(doc), [])
 
     def test_html_is_just_text_to_the_schema(self):
@@ -455,6 +459,22 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("Download for Android", page)
         self.assertIn("Coming soon", self.read("index.html"))
         self.assertIsNone(json.loads(self.read("games.json"))[0]["version"])
+
+    def test_empty_release_and_history_names(self):
+        self.add_game("example", {
+            "release.name": "",
+            "history": [{"version": "1.2.0", "name": "Spring Update"},
+                        {"version": "1.1.0", "name": ""},
+                        {"version": "1.0.0", "name": "First"}],
+        })
+        self.build()
+        page = self.read("example/index.html")
+        self.assertIn('<h2 id="news-h">What\'s new in 1.2.0</h2>', page)
+        self.assertNotIn("1.2.0: <", page)
+        self.assertIn("<li>v1.1.0</li>", page)
+        self.assertIn("<li>v1.0.0: First</li>", page)
+        # The release on the page is not an earlier version.
+        self.assertNotIn("<li>v1.2.0", page)
 
     def test_download_with_release(self):
         self.add_game("example")

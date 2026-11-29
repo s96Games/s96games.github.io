@@ -278,8 +278,8 @@ def _whats_new(rel):
     sections = {}
     for card in rel["highlights"]:
         sections.setdefault(card["section"], []).append(card)
-    parts = [f'<section aria-labelledby="news-h"><h2 id="news-h">What\'s new in {esc(rel["version"])}: '
-             f'{esc(rel["name"])}</h2>']
+    title = f'What\'s new in {esc(rel["version"])}' + (f': {esc(rel["name"])}' if rel["name"].strip() else "")
+    parts = [f'<section aria-labelledby="news-h"><h2 id="news-h">{title}</h2>']
     for section, cards in sections.items():
         parts.append(f"<h3>{esc(section)}</h3><ul class=\"cards\">")
         for card in cards:
@@ -319,11 +319,19 @@ def _list_section(heading_id, title, tag, items, extra=""):
             f'<{tag} class="plain">{lis}</{tag}>{extra}</section>')
 
 
-def _history(history):
+def _version_key(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+def _history(history, rel):
+    """Earlier versions: the release on the page is not one of them. An empty name shows the version alone."""
+    if rel is not None:
+        current = _version_key(rel["version"])
+        history = [h for h in history if _version_key(h["version"]) < current]
     if not history:
         return ""
     items = "".join(
-        f"<li>v{esc(h['version'])}{(': ' + esc(h['name'])) if h['name'] else ''}</li>" for h in history)
+        f"<li>v{esc(h['version'])}{(': ' + esc(h['name'])) if h['name'].strip() else ''}</li>" for h in history)
     return (f'<section aria-labelledby="hist-h"><h2 id="hist-h">Earlier versions</h2>'
             f'<ul class="plain">{items}</ul></section>')
 
@@ -348,7 +356,7 @@ def render_game(data, has_privacy):
         screenshots=_screenshots(data["screenshots"]),
         install=_list_section("install-h", "Install", "ol", data["install"]),
         privacy=_list_section("privacy-h", "Privacy", "ul", data["privacy"], privacy_link),
-        history=_history(data["history"]),
+        history=_history(data["history"], rel),
     )
     return _page(
         title=f'{data["name"]} · s96games',

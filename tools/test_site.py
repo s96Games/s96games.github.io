@@ -6,6 +6,7 @@ import copy
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -26,6 +27,7 @@ def _load_site():
 
 
 site = _load_site()
+import minimd  # noqa: E402
 import minischema  # noqa: E402
 
 SCHEMA = site.load_schema()
@@ -351,6 +353,221 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(site.annotation("games/x/game.json", "a\nb%"),
                          "::error file=games/x/game.json::a%0Ab%25")
         self.assertEqual(site.annotation(None, "plain"), "::error::plain")
+
+
+def set_path(doc, dotted, value):
+    parts = dotted.split(".")
+    node = doc
+    for part in parts[:-1]:
+        node = node[part]
+    node[parts[-1]] = value
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.site = os.path.join(self.tmp, "site")
+        os.makedirs(os.path.join(self.site, "games"))
+        self.out = os.path.join(self.tmp, "_site")
+
+    def add_game(self, slug, changes=None, privacy=None, base=None):
+        base = base or self.site
+        dest = os.path.join(base, "games", slug)
+        shutil.copytree(FIXTURE, dest)
+        with open(os.path.join(dest, "game.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        data["slug"] = slug
+        for dotted, value in (changes or {}).items():
+            set_path(data, dotted, value)
+        with open(os.path.join(dest, "game.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        if privacy is not None:
+            with open(os.path.join(dest, "privacy.md"), "w", encoding="utf-8") as f:
+                f.write(privacy)
+        return data
+
+    def build(self, extra=()):
+        return site.build(self.site, self.out, extra)
+
+    def read(self, rel):
+        with open(os.path.join(self.out, rel), encoding="utf-8") as f:
+            return f.read()
+
+    def all_pages(self):
+        found = []
+        for dirpath, _, names in os.walk(self.out):
+            for name in names:
+                if name.endswith(".html"):
+                    found.append(os.path.join(dirpath, name))
+        return found
+
+    def test_escapes_html(self):
+        self.add_game("example", {
+            "tagline": "<script>alert(1)</script>",
+            "name": 'A & B "q"',
+            "features": [{"emoji": "<b>", "title": "<img src=x onerror=1>", "body": "x <i>y</i>"}],
+            "screenshots": [{"src": "shots/1.webp", "alt": 'He said "hi" <b>', "w": 540, "h": 1080}],
+        })
+        self.build()
+        page = self.read("example/index.html")
+        self.assertNotIn("<script", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+        self.assertIn("A &amp; B &quot;q&quot;", page)
+        self.assertNotIn("<img src=x", page)
+        self.assertIn("&lt;img src=x onerror=1&gt;", page)
+        self.assertIn('alt="He said &quot;hi&quot; &lt;b&gt;"', page)
+        index = self.read("index.html")
+        self.assertNotIn("<script", index)
+        self.assertIn("&lt;script&gt;", index)
+
+    def test_bold_only_in_body(self):
+        self.add_game("example", {
+            "hero.title": "Plain **title**",
+            "hero.lead": "Grow **crops** now.",
+            "tagline": "Tag **not bold**",
+            "features": [{"emoji": "🌾", "title": "**T**", "body": "Body **bold**"}],
+        })
+        self.build()
+        page = self.read("example/index.html")
+        self.assertIn("<h1 id=\"hero-h\">Plain **title**</h1>", page)
+        self.assertIn("<strong>crops</strong>", page)
+        self.assertIn("Tag **not bold**", page)
+        self.assertIn("<h3>**T**</h3>", page)
+        self.assertIn("Body <strong>bold</strong>", page)
+
+    def test_index_sorted(self):
+        self.add_game("zed", {"name": "Zed Farm", "order": 5})
+        self.add_game("beta", {"name": "beta farm", "order": 5})
+        self.add_game("alpha", {"name": "Alpha", "order": 1})
+        self.build()
+        index = self.read("index.html")
+        positions = [index.index(f'href="{slug}/"') for slug in ("alpha", "beta", "zed")]
+        self.assertEqual(positions, sorted(positions))
+        listing = json.loads(self.read("games.json"))
+        self.assertEqual([g["slug"] for g in listing], ["alpha", "beta", "zed"])
+
+    def test_coming_soon_without_release(self):
+        self.add_game("example", {"release": None})
+        self.build()
+        page = self.read("example/index.html")
+        self.assertIn("Coming soon", page)
+        self.assertNotIn("Download for Android", page)
+        self.assertIn("Coming soon", self.read("index.html"))
+        self.assertIsNone(json.loads(self.read("games.json"))[0]["version"])
+
+    def test_download_with_release(self):
+        self.add_game("example")
+        self.build()
+        page = self.read("example/index.html")
+        self.assertIn('href="https://dl.example.test/example/apk/Example-v1.2.0.apk"', page)
+        self.assertIn("Download for Android", page)
+        self.assertIn("v1.2.0 · 1.0 MB", page)
+        self.assertIn("SHA-256 ", page)
+        self.assertIn("What's new in 1.2.0: Spring Update", page)
+        self.assertEqual(json.loads(self.read("games.json"))[0]["version"], "1.2.0")
+
+    def test_csp_on_every_page(self):
+        self.add_game("example", privacy="# Privacy\n\nNo tracking.\n")
+        self.add_game("plain", {"release": None})
+        self.build()
+        pages = self.all_pages()
+        self.assertEqual(len(pages), 5)  # index, 404, example, example/privacy, plain
+        meta = f'<meta http-equiv="Content-Security-Policy" content="{site.CSP}">'
+        self.assertEqual(site.CSP, "default-src 'none'; img-src 'self'; style-src 'self'; "
+                                   "base-uri 'none'; form-action 'none'")
+        for path in pages:
+            with self.subTest(path=path):
+                with open(path, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn(meta, text)
+                self.assertIn('<meta name="viewport" content="width=device-width, initial-scale=1">', text)
+                self.assertIn('<html lang="en">', text)
+                self.assertNotIn("<script", text)
+                self.assertNotIn(" style=", text)
+
+    def test_privacy_page_optional(self):
+        self.add_game("example", privacy="# Privacy policy\n\n- **Offline.** Yes.\n\n[Contact](https://s96games.github.io/)\n")
+        self.add_game("plain", {"release": None})
+        self.build()
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "example", "privacy", "index.html")))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "plain", "privacy")))
+        self.assertIn('href="privacy/"', self.read("example/index.html"))
+        self.assertNotIn('href="privacy/"', self.read("plain/index.html"))
+        privacy = self.read("example/privacy/index.html")
+        self.assertIn("<h1>Privacy policy</h1>", privacy)
+        self.assertIn("<strong>Offline.</strong>", privacy)
+        self.assertIn('<a href="https://s96games.github.io/">Contact</a>', privacy)
+        self.assertIn('href="../accent.css"', privacy)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "example", "privacy.md")))
+
+    def test_alt_text_and_only_the_apk_leaves_the_site(self):
+        self.add_game("example")
+        self.add_game("plain", {"release": None})
+        self.build()
+        for path in self.all_pages():
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            for alt in re.findall(r"<img [^>]*>", text):
+                self.assertRegex(alt, r'alt="[^"]+"', (path, alt))
+            links = re.findall(r'(?:href|src)="(https?://[^"]+)"', text)
+            for link in links:
+                self.assertEqual(link, "https://dl.example.test/example/apk/Example-v1.2.0.apk", path)
+
+    def test_accent_css(self):
+        self.assertIn("--accent: #3f7a2e; --on-accent: #ffffff;", site.accent_css("#3f7a2e"))
+        self.assertIn("--on-accent: #111111;", site.accent_css("#f0e68c"))
+        self.add_game("example", {"accent": "#f0e68c"})
+        self.build()
+        self.assertIn("--on-accent: #111111", self.read("example/accent.css"))
+
+    def test_build_refuses_invalid_data(self):
+        self.add_game("example", {"order": 1000})
+        with self.assertRaises(site.BuildError) as ctx:
+            self.build()
+        self.assertIn("above maximum 999", str(ctx.exception))
+
+    def test_extra_games_preview_and_collisions(self):
+        extra = os.path.join(self.tmp, "extra")
+        self.add_game("example", base=extra)
+        self.add_game("example", base=self.site)
+        with self.assertRaises(site.BuildError):
+            self.build(extra=[extra])
+        shutil.rmtree(os.path.join(self.site, "games", "example"))
+        self.add_game("preview", base=extra)
+        self.build(extra=[extra])
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "preview", "index.html")))
+
+    def test_home_page_without_games(self):
+        self.build()
+        self.assertIn("No games are listed yet.", self.read("index.html"))
+        self.assertEqual(json.loads(self.read("games.json")), [])
+
+    def test_static_files_and_404(self):
+        self.build()
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "static", "site.css")))
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "static", "favicon.svg")))
+        self.assertIn("Page not found", self.read("404.html"))
+
+
+class MinimdTests(unittest.TestCase):
+    def test_escapes_and_links(self):
+        out = minimd.to_html("<b>x</b> **bold** [site](https://s96games.github.io/)\n[bad](javascript:alert(1))")
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", out)
+        self.assertIn("<strong>bold</strong>", out)
+        self.assertIn('<a href="https://s96games.github.io/">site</a>', out)
+        self.assertNotIn("href=\"javascript", out)
+        self.assertIn("[bad](javascript:alert(1))", out)
+
+    def test_blocks(self):
+        out = minimd.to_html("# A\n\n## B\n\n### C\n\nline one\nline two\n\n- one\n- **two**\n\n#### not a heading")
+        self.assertIn("<h1>A</h1>", out)
+        self.assertIn("<h2>B</h2>", out)
+        self.assertIn("<h3>C</h3>", out)
+        self.assertIn("<p>line one line two</p>", out)
+        self.assertIn("<ul><li>one</li><li><strong>two</strong></li></ul>", out)
+        self.assertIn("<p>#### not a heading</p>", out)
+        self.assertEqual(minimd.to_html(""), "")
 
 
 if __name__ == "__main__":

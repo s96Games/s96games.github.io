@@ -2,26 +2,39 @@
 """Org site tool (python3 stdlib only). Doc 20 §4.3.
 
     python3 tools/site.py check --root . [--base-sha SHA --head-ref REF --author LOGIN]
+    python3 tools/site.py build --root . --out _site [--extra-games DIR]
 
 check validates every games/<slug>/ folder: game.json against schema/game.schema.json,
 slug == folder name, referenced files exist, and file names, types and sizes. With
 --base-sha it also applies the path rules for pull requests (see check_site) and, for
 each changed game with a release, asks the download server for the APK (the only network use).
 Errors print as ::error annotations; exit status 1 when there are any.
+
+build checks the sites first (so it renders only valid data), then writes the static site:
+index.html, games.json, 404.html, static/, and per game <slug>/index.html, <slug>/accent.css,
+<slug>/icon.png, <slug>/shots/*, plus <slug>/privacy/index.html when privacy.md exists.
+--extra-games DIR adds DIR/games/* (for previews such as the game repo's release_data output).
 """
 import argparse
+import html
 import json
 import os
 import re
+import shutil
+import string
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import minimd  # noqa: E402
 import minischema  # noqa: E402
 
 SCHEMA_PATH = os.path.join(ROOT, "schema", "game.schema.json")
+TEMPLATES = os.path.join(ROOT, "templates")
+STATIC = os.path.join(ROOT, "static")
+CSP = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
 BOT_LOGIN = "s96games-site-deployer[bot]"
 DEPLOY_REF = re.compile(r"^deploy/([a-z0-9-]+)-v\d+\.\d+\.\d+$")
 SLUG = re.compile(r"^[a-z0-9-]{2,32}$")
@@ -193,6 +206,272 @@ def check_site(root, base_sha=None, head_ref=None, author=None, head_apk=fetch_a
     return errors
 
 
+# --- build ----------------------------------------------------------------------------------
+
+class BuildError(Exception):
+    pass
+
+
+def esc(text):
+    return html.escape(str(text), quote=True)
+
+
+def rich(text):
+    """Escaped text with **bold** (only used in hero.lead and feature/highlight bodies)."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc(text))
+
+
+def _template(name):
+    with open(os.path.join(TEMPLATES, name + ".html"), encoding="utf-8") as f:
+        return string.Template(f.read())
+
+
+def _page(title, description, root, body, footer_nav="", extra_head=""):
+    return _template("base").substitute(
+        csp=CSP,  # a constant with quotes but no markup, emitted as the spec writes it
+        title=esc(title),
+        description=esc(description),
+        root=root,
+        brand_href=root or "./",
+        head_extra=extra_head,
+        body=body,
+        footer_nav=footer_nav,
+    )
+
+
+def _luminance(hex_color):
+    channels = []
+    for i in (1, 3, 5):
+        c = int(hex_color[i:i + 2], 16) / 255
+        channels.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    r, g, b = channels
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def accent_css(accent):
+    """The game's accent as a stylesheet (the CSP forbids inline styles). Text on it is white or near-black, whichever has the higher contrast."""
+    lum = _luminance(accent)
+    white = 1.05 / (lum + 0.05)
+    black = (lum + 0.05) / 0.05
+    on = "#ffffff" if white >= black else "#111111"
+    return f":root {{ --accent: {accent}; --on-accent: {on}; }}\n"
+
+
+def _download(rel):
+    if rel is None:
+        return ('<p class="soon"><strong>Coming soon.</strong> '
+                'The download appears here with the first release.</p>')
+    mb = f"{rel['sizeBytes'] / 1048576:.1f} MB"
+    return (
+        f'<p><a class="btn" href="{esc(rel["apkUrl"])}" download>'
+        f'<span>Download for Android</span>'
+        f'<span class="btn-sub">v{esc(rel["version"])} · {mb}</span></a></p>'
+        f'<p class="meta">Android {rel["minAndroid"]}+ · SHA-256 {esc(rel["sha256"][:16])}…</p>'
+        f'<details class="hash"><summary>Full SHA-256</summary>'
+        f'<p><code>{esc(rel["sha256"])}</code></p></details>'
+    )
+
+
+def _whats_new(rel):
+    if rel is None:
+        return ""
+    sections = {}
+    for card in rel["highlights"]:
+        sections.setdefault(card["section"], []).append(card)
+    parts = [f'<section aria-labelledby="news-h"><h2 id="news-h">What\'s new in {esc(rel["version"])}: '
+             f'{esc(rel["name"])}</h2>']
+    for section, cards in sections.items():
+        parts.append(f"<h3>{esc(section)}</h3><ul class=\"cards\">")
+        for card in cards:
+            parts.append(f'<li class="card"><h4>{esc(card["title"])}</h4>'
+                         f'<p>{rich(card["body"])}</p></li>')
+        parts.append("</ul>")
+    parts.append("</section>")
+    return "".join(parts)
+
+
+def _features(features):
+    if not features:
+        return ""
+    cards = "".join(
+        f'<li class="card"><p class="emoji" aria-hidden="true">{esc(f["emoji"])}</p>'
+        f'<h3>{esc(f["title"])}</h3><p>{rich(f["body"])}</p></li>'
+        for f in features)
+    return (f'<section aria-labelledby="features-h"><h2 id="features-h">Features</h2>'
+            f'<ul class="cards features">{cards}</ul></section>')
+
+
+def _screenshots(shots):
+    if not shots:
+        return ""
+    items = "".join(
+        f'<li><img src="{esc(s["src"])}" width="{s["w"]}" height="{s["h"]}" '
+        f'loading="lazy" alt="{esc(s["alt"])}"></li>' for s in shots)
+    return (f'<section aria-labelledby="shots-h"><h2 id="shots-h">Screenshots</h2>'
+            f'<ul class="shots" tabindex="0" aria-label="Screenshots, scroll sideways">{items}</ul></section>')
+
+
+def _list_section(heading_id, title, tag, items, extra=""):
+    if not items:
+        return ""
+    lis = "".join(f"<li>{esc(i)}</li>" for i in items)
+    return (f'<section aria-labelledby="{heading_id}"><h2 id="{heading_id}">{title}</h2>'
+            f'<{tag} class="plain">{lis}</{tag}>{extra}</section>')
+
+
+def _history(history):
+    if not history:
+        return ""
+    items = "".join(
+        f"<li>v{esc(h['version'])}{(': ' + esc(h['name'])) if h['name'] else ''}</li>" for h in history)
+    return (f'<section aria-labelledby="hist-h"><h2 id="hist-h">Earlier versions</h2>'
+            f'<ul class="plain">{items}</ul></section>')
+
+
+def render_game(data, has_privacy):
+    rel = data["release"]
+    hero = data["hero"]
+    promises = ""
+    if data["promises"]:
+        promises = '<ul class="chips">' + "".join(f"<li>{esc(p)}</li>" for p in data["promises"]) + "</ul>"
+    privacy_link = '<p><a href="privacy/">Full privacy policy</a></p>' if has_privacy else ""
+    body = _template("game").substitute(
+        icon=esc(data["icon"]),
+        icon_alt=esc(f'{data["name"]} icon'),
+        hero_title=esc(hero["title"]),
+        tagline=esc(data["tagline"]),
+        lead=rich(hero["lead"]),
+        download=_download(rel),
+        promises=promises,
+        whats_new=_whats_new(rel),
+        features=_features(data["features"]),
+        screenshots=_screenshots(data["screenshots"]),
+        install=_list_section("install-h", "Install", "ol", data["install"]),
+        privacy=_list_section("privacy-h", "Privacy", "ul", data["privacy"], privacy_link),
+        history=_history(data["history"]),
+    )
+    return _page(
+        title=f'{data["name"]} · s96games',
+        description=data["tagline"],
+        root="../",
+        body=body,
+        footer_nav='<p><a href="../">All games</a></p>',
+        extra_head='<link rel="stylesheet" href="accent.css">',
+    )
+
+
+def render_privacy(data, markdown):
+    body = _template("page").substitute(
+        game_href="../",
+        game_name=esc(data["name"]),
+        body=minimd.to_html(markdown),
+    )
+    return _page(
+        title=f'Privacy · {data["name"]} · s96games',
+        description=f'Privacy policy for {data["name"]}',
+        root="../../",
+        body=body,
+        footer_nav='<p><a href="../../">All games</a></p>',
+        extra_head='<link rel="stylesheet" href="../accent.css">',
+    )
+
+
+def render_index(ordered):
+    cards = []
+    for slug, data in ordered:
+        status = f"v{esc(data['release']['version'])}" if data["release"] else "Coming soon"
+        cards.append(
+            f'<li><a href="{esc(slug)}/"><img src="{esc(slug)}/icon.png" width="64" height="64" '
+            f'alt="{esc(data["name"])} icon"><span class="name">{esc(data["name"])}</span>'
+            f'<span class="tagline">{esc(data["tagline"])}</span>'
+            f'<span class="status">{status}</span></a></li>')
+    if not cards:
+        cards.append('<li class="empty">No games are listed yet.</li>')
+    body = _template("index").substitute(cards="".join(cards))
+    return _page(
+        title="s96games",
+        description="Games by s96Games. No cookies, no tracking.",
+        root="",
+        body=body,
+    )
+
+
+def _sorted(items):
+    """(slug, (folder, data)) pairs in page order: order, then name, then slug."""
+    return sorted(items, key=lambda item: (item[1][1]["order"], item[1][1]["name"].casefold(), item[0]))
+
+
+def _load_games(bases):
+    games = {}
+    for base in bases:
+        gdir = os.path.join(base, "games")
+        if not os.path.isdir(gdir):
+            continue
+        for slug in sorted(os.listdir(gdir)):
+            folder = os.path.join(gdir, slug)
+            if not os.path.isdir(folder):
+                continue
+            if slug in games:
+                raise BuildError(f"game {slug!r} is in more than one source")
+            with open(os.path.join(folder, "game.json"), encoding="utf-8") as f:
+                games[slug] = (folder, json.load(f))
+    return games
+
+
+def _copy(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(src, dst)
+
+
+def build(root, out, extra_games=()):
+    bases = [root, *extra_games]
+    problems = []
+    for base in bases:
+        problems += [f"{f or base}: {m}" for f, m in check_site(base)]
+    if problems:
+        raise BuildError("\n".join(problems))
+    games = _load_games(bases)
+    ordered = _sorted(list(games.items()))  # (slug, (folder, data)) in page order
+
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    listing = []
+    for slug, (folder, data) in ordered:
+        gdir = os.path.join(out, slug)
+        os.makedirs(gdir)
+        _copy(os.path.join(folder, data["icon"]), os.path.join(gdir, data["icon"]))
+        for shot in data["screenshots"]:
+            _copy(os.path.join(folder, shot["src"]), os.path.join(gdir, shot["src"]))
+        with open(os.path.join(gdir, "accent.css"), "w", encoding="utf-8") as f:
+            f.write(accent_css(data["accent"]))
+        has_privacy = os.path.isfile(os.path.join(folder, "privacy.md"))
+        with open(os.path.join(gdir, "index.html"), "w", encoding="utf-8") as f:
+            f.write(render_game(data, has_privacy))
+        if has_privacy:
+            with open(os.path.join(folder, "privacy.md"), encoding="utf-8") as f:
+                markdown = f.read()
+            os.makedirs(os.path.join(gdir, "privacy"))
+            with open(os.path.join(gdir, "privacy", "index.html"), "w", encoding="utf-8") as f:
+                f.write(render_privacy(data, markdown))
+        listing.append({
+            "slug": slug,
+            "name": data["name"],
+            "tagline": data["tagline"],
+            "url": f"{slug}/",
+            "version": data["release"]["version"] if data["release"] else None,
+        })
+
+    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
+        f.write(render_index([(slug, data) for slug, (_, data) in ordered]))
+    with open(os.path.join(out, "games.json"), "w", encoding="utf-8") as f:
+        json.dump(listing, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    _copy(os.path.join(ROOT, "404.html"), os.path.join(out, "404.html"))
+    shutil.copytree(STATIC, os.path.join(out, "static"))
+    return len(ordered)
+
+
 def _escape(text):
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
@@ -210,6 +489,10 @@ def main(argv):
     c.add_argument("--base-sha")
     c.add_argument("--head-ref")
     c.add_argument("--author")
+    b = sub.add_parser("build", help="render the static site into --out")
+    b.add_argument("--root", default=".")
+    b.add_argument("--out", default="_site")
+    b.add_argument("--extra-games", action="append", default=[], metavar="DIR")
     args = parser.parse_args(argv)
     if args.cmd == "check":
         errors = check_site(args.root, args.base_sha, args.head_ref, args.author)
@@ -219,6 +502,14 @@ def main(argv):
             return 1
         games = os.listdir(os.path.join(args.root, "games")) if os.path.isdir(os.path.join(args.root, "games")) else []
         print(f"site check OK: {len(games)} game folder(s)")
+    elif args.cmd == "build":
+        try:
+            count = build(args.root, args.out, args.extra_games)
+        except BuildError as e:
+            for line in str(e).splitlines():
+                print(annotation(None, line))
+            return 1
+        print(f"built {count} game page(s) into {args.out}")
     return 0
 
 

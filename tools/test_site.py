@@ -780,6 +780,32 @@ class WorkflowTests(unittest.TestCase):
         text = self.read_workflows()["check.yml"]
         self.assertRegex(text, r"(?m)^  site-check:\n    name: site-check$")
 
+    def test_pages_deploys_only_from_main(self):
+        text = self.read_workflows()["pages.yml"]
+        self.assertRegex(text, r"(?m)^on:\n  push:\n    branches: \[main\]\n  workflow_dispatch:\n")
+        jobs = text.split("\njobs:\n", 1)[1]
+        for job in ("build", "deploy"):
+            block = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", jobs).group(1)
+            self.assertIn("    if: github.ref == 'refs/heads/main'\n", block, job)
+        deploy = re.search(r"(?ms)^  deploy:\n(.*)", jobs).group(1)
+        self.assertIn("    permissions:\n      pages: write\n      id-token: write\n", deploy)
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+
+    def test_check_runs_on_pull_request_with_mains_tools(self):
+        text = self.read_workflows()["check.yml"]
+        self.assertNotIn("pull_request_target", text)
+        self.assertRegex(text, r"(?m)^on:\n  pull_request:\n    branches: \[main\]\n")
+        self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n")
+        self.assertNotRegex(text, r"(?m)^ +permissions:")       # no job widens it
+        self.assertEqual(text.count("persist-credentials: false"), 2)
+        self.assertIn("TOOLS=base/tools\n", text)
+        self.assertIn("[ -f base/tools/site.py ] || TOOLS=pr/tools\n", text)
+        # Event data reaches the script through env only, never interpolated into run:
+        runs = re.findall(r"(?ms)run: \|\n(.*?)(?=^\s*- name:|\Z)", text)
+        self.assertEqual(len(runs), 2)
+        for run in runs:
+            self.assertNotIn("${{", run)
+
     def test_deploy_kit_header_and_version(self):
         with open(os.path.join(ROOT, "deploy-kit", "VERSION"), encoding="utf-8") as f:
             version = f.read().strip()

@@ -9,18 +9,23 @@ standard library only. It has no JavaScript, no cookies and no web fonts.
 
 ## How it works
 
-- Each game repository sends its page data as a pull request. The bot only touches its own
-  folder, `games/<slug>/`, on a branch named `deploy/<slug>-v<version>`.
-- `site-check` (`.github/workflows/check.yml`) validates every PR: the game data against
-  `schema/game.schema.json`, the file types and sizes, and the bot's path rule. It must pass
-  before a PR merges.
-- Merging to `main` runs `.github/workflows/pages.yml`, which builds `_site/` and deploys it
-  to GitHub Pages.
+- Each game repository sends its page data (`game.json`, icon, screenshots; no HTML) as a pull
+  request from the `s96games-site-deployer` GitHub App, on a branch named
+  `deploy/<slug>-v<version>`. Such a PR (any `deploy/` branch, or any PR by the bot) may only
+  change `games/<slug>/` for the slug in its branch name.
+- `site-check` (`.github/workflows/check.yml`, on `pull_request`) validates every PR with the
+  checker on `main` (a PR's own `tools/` only for the first PR, when `main` has none): the game
+  data against `schema/game.schema.json`, file types and sizes, paths, the APK link, and the
+  bot's path rule. It must pass before a PR merges.
+- Merging to `main` runs `.github/workflows/pages.yml`, which checks, builds `_site/` and
+  deploys it to GitHub Pages. Only `main` is ever deployed.
 
 ## Add a game by hand
 
-1. Create `games/<slug>/` with `game.json` (see `schema/game.schema.json`), `icon.png` and
-   `shots/*.webp`. Optionally add `privacy.md`.
+1. Create `games/<slug>/` with `game.json` (see `schema/game.schema.json`), an icon and
+   screenshots (`.png`, `.webp` or `.jpg`; each file ≤ 512 KB, the folder ≤ 6 MB; no SVG,
+   HTML or JS). Optionally add `privacy.md`. With `"release": null` the page says "Coming
+   soon"; a release's `apkUrl` must be `https://<host>/<slug>/apk/<Name>-v<version>.apk`.
 2. Run `bash tools/dry-run.sh`. It must end with `SITE DRY RUN OK`.
 3. Open a PR. See `CONTRIBUTING.md`.
 
@@ -34,4 +39,5 @@ python3 tools/site.py build --root . --out /tmp/_site --extra-games /path/to/dat
 bash tools/dry-run.sh                                   # all of the above, no network
 ```
 
-Game repositories copy `deploy-kit/site-deploy.sh` (see `deploy-kit/README.md`).
+Game repositories copy `deploy-kit/site-deploy.sh`; `deploy-kit/README.md` lists what a new
+game repo needs (App secret and variable, the workflow step, the data rules).

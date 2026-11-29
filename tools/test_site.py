@@ -713,6 +713,31 @@ class MinimdTests(unittest.TestCase):
         self.assertNotIn("href=\"javascript", out)
         self.assertIn("[bad](javascript:alert(1))", out)
 
+    def test_bold_and_links_nest(self):
+        # Before: "**[a](https://x.test/**)" gave <strong><a href="https://x.test/</strong>">.
+        cases = {
+            "**[a](https://x.test/**)": '**<a href="https://x.test/**">a</a>',
+            "**a [b**](https://x.test)": '**a <a href="https://x.test">b**</a>',
+            "[**b** c](https://x.test/)": '<a href="https://x.test/"><strong>b</strong> c</a>',
+            "[a](https://x.test/?a=1&b=2)": '<a href="https://x.test/?a=1&amp;b=2">a</a>',
+            '[a](https://x.test/a"b)': "[a](https://x.test/a&quot;b)",
+            "[a](https://x.test/<b>)": "[a](https://x.test/&lt;b&gt;)",
+            "[a](http://x.test/)": "[a](http://x.test/)",
+            "[a](//x.test/)": "[a](//x.test/)",
+        }
+        for src, expect in cases.items():
+            with self.subTest(src=src):
+                out = minimd.inline(src)
+                self.assertEqual(out, expect)
+                stack = []
+                for tag in re.findall(r"<(/?)(strong|a)\b", out):
+                    if tag[0]:
+                        self.assertEqual(stack.pop(), tag[1], out)
+                    else:
+                        stack.append(tag[1])
+                self.assertEqual(stack, [], out)
+                self.assertNotRegex(out, r'href="[^"]*<', out)
+
     def test_blocks(self):
         out = minimd.to_html("# A\n\n## B\n\n### C\n\nline one\nline two\n\n- one\n- **two**\n\n#### not a heading")
         self.assertIn("<h1>A</h1>", out)

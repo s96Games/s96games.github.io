@@ -9,14 +9,24 @@ import html
 import re
 
 BOLD = re.compile(r"\*\*(.+?)\*\*")
-LINK = re.compile(r"\[([^\]\n]+)\]\((https://[^)\s]+)\)")
+LINK = re.compile(r"\[([^\]\n]+)\]\((https://[^)\s<>\"'\\]+)\)")
 HEADING = re.compile(r"^(#{1,3}) (.+)$")
 
 
+def _bold(text):
+    return BOLD.sub(r"<strong>\1</strong>", html.escape(text, quote=True))
+
+
 def inline(text):
-    s = html.escape(text, quote=True)
-    s = BOLD.sub(r"<strong>\1</strong>", s)
-    return LINK.sub(lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', s)
+    """Links are found in the raw text first; bold applies within a link's text or between
+    links, never across a link's edge, so tags always nest."""
+    out, pos = [], 0
+    for m in LINK.finditer(text):
+        out.append(_bold(text[pos:m.start()]))
+        out.append(f'<a href="{html.escape(m.group(2), quote=True)}">{_bold(m.group(1))}</a>')
+        pos = m.end()
+    out.append(_bold(text[pos:]))
+    return "".join(out)
 
 
 def to_html(md):

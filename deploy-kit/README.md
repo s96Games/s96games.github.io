@@ -5,7 +5,7 @@ game's release workflow runs it with a GitHub App token. It clones this repo, re
 `games/<slug>/` with the game's page data, and opens a pull request that auto-merges once
 `site-check` passes.
 
-- Version: `VERSION` (currently `1`). The first line of the script says `# site-deploy v1`.
+- Version: `VERSION` (currently `1`). The script's second line (after the shebang) says `# site-deploy v1`.
 - The game repo's copy must be byte-identical to this one (`cmp`).
 
 ## What a game repo needs

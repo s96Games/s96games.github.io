@@ -602,11 +602,26 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^  site-check:\n    name: site-check$")
 
     def test_deploy_kit_header_and_version(self):
-        with open(os.path.join(ROOT, "deploy-kit", "site-deploy.sh"), encoding="utf-8") as f:
-            head = [f.readline().strip(), f.readline().strip()]
-            self.assertIn("# site-deploy v1", head)
         with open(os.path.join(ROOT, "deploy-kit", "VERSION"), encoding="utf-8") as f:
-            self.assertEqual(f.read().strip(), "1")
+            version = f.read().strip()
+        self.assertEqual(version, "1")
+        with open(os.path.join(ROOT, "deploy-kit", "site-deploy.sh"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        self.assertEqual(lines[0], "#!/usr/bin/env bash")
+        self.assertEqual(lines[1], f"# site-deploy v{version}")
+
+    def test_deploy_kit_is_the_reviewed_script(self):
+        # The copy reviewed in the game repo: an explicit lease from ls-remote (the shallow
+        # single-branch clone has no tracking ref) and only an OPEN pull request is reused.
+        path = os.path.join(ROOT, "deploy-kit", "site-deploy.sh")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('LEASE="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"', text)
+        self.assertIn('--force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"', text)
+        self.assertIn("select(.state == \"OPEN\") | .url", text)
+        self.assertNotRegex(text, r"--force-with-lease origin HEAD")
+        self.assertTrue(os.access(path, os.X_OK))
+        subprocess.run(["bash", "-n", path], check=True)
 
 
 if __name__ == "__main__":

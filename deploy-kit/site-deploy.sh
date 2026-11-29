@@ -34,8 +34,10 @@ gh_run auth setup-git
 git clone -q --depth 1 --branch main "$SITE_REMOTE" "$W/site"
 cd "$W/site"
 git switch -q -c "$BRANCH"
-# A re-deploy of the same version replaces the branch: fetch it so the lease below is current.
-git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null || true
+# A re-deploy of the same version replaces the branch. The lease names the commit the branch
+# has now ("" = it must not exist yet): the single-branch clone has no tracking ref for it, so
+# a bare --force-with-lease would always refuse ("stale info").
+LEASE="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
 
 rm -rf "games/$SLUG"
 mkdir -p games
@@ -50,13 +52,16 @@ GIT_AUTHOR_EMAIL="s96games-site-deployer[bot]@users.noreply.github.com" \
 GIT_COMMITTER_NAME="s96games-site-deployer[bot]" \
 GIT_COMMITTER_EMAIL="s96games-site-deployer[bot]@users.noreply.github.com" \
   git commit -q -m "Deploy $GAME_NAME v$VERSION"
-git push -q --force-with-lease origin HEAD
+git push -q --force-with-lease="refs/heads/$BRANCH:$LEASE" origin "HEAD:refs/heads/$BRANCH"
 
 if [ "${SITE_DRY_RUN:-}" = "1" ]; then
   echo "[dry run] would open or reuse the PR for $BRANCH and enable auto-merge"
   exit 0
 fi
-URL="$("$GH_BIN" pr view "$BRANCH" -R "$SITE_REPO" --json url -q .url 2>/dev/null || true)"
+# Reuse an open PR only: `gh pr view BRANCH` also finds a merged or closed one (a redeploy of
+# the same version), which can't take the new push or auto-merge.
+URL="$("$GH_BIN" pr view "$BRANCH" -R "$SITE_REPO" --json url,state \
+  -q 'select(.state == "OPEN") | .url' 2>/dev/null || true)"
 if [ -z "$URL" ]; then
   URL="$("$GH_BIN" pr create -R "$SITE_REPO" --base main --head "$BRANCH" \
     --title "Deploy $GAME_NAME v$VERSION" \

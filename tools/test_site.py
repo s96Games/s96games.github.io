@@ -90,6 +90,9 @@ class SchemaTests(unittest.TestCase):
             ("platforms", ["symbian"]),
             ("platforms", ["android"] * 7),
             ("icon", "../icon.png"),
+            ("icon", "shots/../../other/icon.png"),     # a path segment ".." anywhere
+            ("icon", "a/../icon.png"),
+            ("icon", "a//icon.png"),
             ("icon", "icon.svg"),
         ]
         for key, value in cases:
@@ -107,6 +110,7 @@ class SchemaTests(unittest.TestCase):
             (("screenshots", 0, "alt"), ""),
             (("screenshots", 0, "alt"), "a" * 161),
             (("screenshots", 0, "src"), "shots/1.svg"),
+            (("screenshots", 0, "src"), "shots/../../../etc/x.png"),
             (("screenshots", 0, "w"), 0),
             (("screenshots", 0, "h"), 4001),
             (("install",), ["i"] * 7),
@@ -319,6 +323,21 @@ class CheckTests(unittest.TestCase):
         os.symlink("/etc/hostname", link)
         errs = site.check_site(self.repo.root)
         self.assertTrue(any("symbolic links are not allowed" in m for _, m in errs), errs)
+
+    def test_path_traversal_refused(self):
+        # Even if the schema let a ".." through, the checker keeps references in the game folder.
+        self.assertFalse(site._inside(os.path.join(self.repo.root, "games", "example"), "shots/../../other/icon.png"))
+        self.assertFalse(site._inside(os.path.join(self.repo.root, "games", "example"), "/etc/passwd"))
+        self.assertTrue(site._inside(os.path.join(self.repo.root, "games", "example"), "shots/1.webp"))
+        path = os.path.join(self.repo.root, "games", "example", "game.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["icon"] = "shots/../../other/icon.png"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        errs = site.check_site(self.repo.root)
+        self.assertTrue(any("$.icon: does not match" in m for _, m in errs), errs)
+        self.assertTrue(any("is outside games/example/" in m for _, m in errs), errs)
 
     def test_missing_referenced_file(self):
         os.remove(os.path.join(self.repo.root, "games", "example", "shots", "1.webp"))

@@ -123,9 +123,19 @@ def _check_game(root, slug, game_dir, errors):
         if isinstance(shot, dict) and isinstance(shot.get("src"), str):
             refs.append(shot["src"])
     for ref in refs:
-        if not os.path.isfile(os.path.join(game_dir, ref)):
+        if not _inside(game_dir, ref):
+            errors.append((game_json, f"referenced file {ref!r} is outside games/{slug}/"))
+        elif not os.path.isfile(os.path.join(game_dir, ref)):
             errors.append((game_json, f"referenced file {ref!r} is missing"))
     return data
+
+
+def _inside(game_dir, ref):
+    """True when ref is a plain relative path that stays inside game_dir (no "..", no symlink out)."""
+    if os.path.isabs(ref) or "\\" in ref or any(part in ("", ".", "..") for part in ref.split("/")):
+        return False
+    base = os.path.realpath(game_dir)
+    return os.path.realpath(os.path.join(game_dir, ref)).startswith(base + os.sep)
 
 
 def fetch_apk_head(url):

@@ -18,7 +18,7 @@
       "maxItems": 6,
       "items": {"type": "string", "enum": ["android", "web", "ios", "windows", "macos", "linux"]}
     },
-    "icon": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]*\\.(png|webp)$"},
+    "icon": {"type": "string", "pattern": "^([a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.(png|webp)$"},
     "hero": {
       "type": "object",
       "required": ["title", "lead"],
@@ -55,7 +55,7 @@
         "required": ["src", "alt", "w", "h"],
         "additionalProperties": false,
         "properties": {
-          "src": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]*\\.(webp|jpg|png)$"},
+          "src": {"type": "string", "pattern": "^([a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.(webp|jpg|png)$"},
           "alt": {"type": "string", "minLength": 1, "maxLength": 160},
           "w": {"type": "integer", "minimum": 1, "maximum": 4000},
           "h": {"type": "integer", "minimum": 1, "maximum": 4000}

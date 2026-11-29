@@ -570,5 +570,44 @@ class MinimdTests(unittest.TestCase):
         self.assertEqual(minimd.to_html(""), "")
 
 
+WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+
+
+class WorkflowTests(unittest.TestCase):
+    """Text checks on the workflows (stdlib only, no YAML parser needed)."""
+
+    def read_workflows(self):
+        texts = {}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as f:
+                texts[name] = f.read()
+        return texts
+
+    def test_every_action_is_sha_pinned_with_a_version_comment(self):
+        uses = re.compile(r"^\s*(?:- )?uses: (\S+)(.*)$", re.M)
+        found = 0
+        for name, text in self.read_workflows().items():
+            for target, rest in uses.findall(text):
+                found += 1
+                self.assertRegex(target, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$", (name, target))
+                self.assertRegex(rest, r"^\s*# v\d+\.\d+\.\d+\s*$", (name, target, rest))
+        self.assertGreaterEqual(found, 5)
+
+    def test_no_scheduled_jobs(self):
+        for name, text in self.read_workflows().items():
+            self.assertNotIn("schedule:", text, name)
+
+    def test_check_job_is_named_site_check(self):
+        text = self.read_workflows()["check.yml"]
+        self.assertRegex(text, r"(?m)^  site-check:\n    name: site-check$")
+
+    def test_deploy_kit_header_and_version(self):
+        with open(os.path.join(ROOT, "deploy-kit", "site-deploy.sh"), encoding="utf-8") as f:
+            head = [f.readline().strip(), f.readline().strip()]
+            self.assertIn("# site-deploy v1", head)
+        with open(os.path.join(ROOT, "deploy-kit", "VERSION"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "1")
+
+
 if __name__ == "__main__":
     unittest.main()

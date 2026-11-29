@@ -470,6 +470,16 @@ class BuildTests(unittest.TestCase):
         listing = json.loads(self.read("games.json"))
         self.assertEqual([g["slug"] for g in listing], ["alpha", "beta", "zed"])
 
+    def test_index_uses_the_game_icon_path(self):
+        self.add_game("example", {"icon": "img/logo.webp"})
+        os.makedirs(os.path.join(self.site, "games", "example", "img"))
+        shutil.copyfile(os.path.join(FIXTURE, "shots", "1.webp"),
+                        os.path.join(self.site, "games", "example", "img", "logo.webp"))
+        self.build()
+        index = self.read("index.html")
+        self.assertIn('src="example/img/logo.webp"', index)
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "example", "img", "logo.webp")))
+
     def test_coming_soon_without_release(self):
         self.add_game("example", {"release": None})
         self.build()

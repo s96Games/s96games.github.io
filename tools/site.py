@@ -400,7 +400,7 @@ def render_index(ordered):
     for slug, data in ordered:
         status = f"v{esc(data['release']['version'])}" if data["release"] else "Coming soon"
         cards.append(
-            f'<li><a href="{esc(slug)}/"><img src="{esc(slug)}/icon.png" width="64" height="64" '
+            f'<li><a href="{esc(slug)}/"><img src="{esc(slug)}/{esc(data["icon"])}" width="64" height="64" '
             f'alt="{esc(data["name"])} icon"><span class="name">{esc(data["name"])}</span>'
             f'<span class="tagline">{esc(data["tagline"])}</span>'
             f'<span class="status">{status}</span></a></li>')

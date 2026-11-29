@@ -191,6 +191,13 @@ class SchemaTests(unittest.TestCase):
             minischema.validate({}, {"type": "object", "requird": ["x"]})
 
 
+def retarget(data, slug):
+    """The example's data for another slug: its APK lives under /<slug>/apk/ on the server."""
+    data["slug"] = slug
+    if data.get("release"):
+        data["release"]["apkUrl"] = data["release"]["apkUrl"].replace("/example/apk/", f"/{slug}/apk/")
+
+
 OK_HEAD = lambda url: (200, 1048576)  # the example's sizeBytes
 BOT = "s96games-site-deployer[bot]"
 
@@ -212,7 +219,7 @@ class SiteRepo:
         other = os.path.join(self.root, "games", "other", "game.json")
         with open(other, encoding="utf-8") as f:
             data = json.load(f)
-        data["slug"] = "other"
+        retarget(data, "other")
         with open(other, "w", encoding="utf-8") as f:
             json.dump(data, f)
         git(self.root, "init", "-q", "-b", "main")
@@ -362,6 +369,53 @@ class CheckTests(unittest.TestCase):
         errs = self.repo.check("deploy/example-v1.2.0", BOT, head=lambda u: (200, 999))
         self.assertTrue(any("does not match sizeBytes 1048576" in m for _, m in errs), errs)
 
+    def test_apk_url_must_be_this_games_r2_key(self):
+        ok = "https://dl.example.test/example/apk/Example-v1.2.0.apk"
+        self.assertIsNone(site.apk_url_problem(ok, "example", "1.2.0"))
+        self.assertIsNone(site.apk_url_problem("https://pub-0a1b.r2.dev/example/apk/Example-v1.2.0.apk", "example", "1.2.0"))
+        self.assertIsNone(site.apk_url_problem("https://cdn.example.test/dl/example/apk/Example-v1.2.0.apk", "example", "1.2.0"))
+        bad = {
+            "https://dl.example.test/other/apk/Example-v1.2.0.apk": "not this game's /example/",
+            "https://dl.example.test/example/apk/Example-v1.1.0.apk": "but release.version is 1.2.0",
+            "https://dl.example.test/example/apk/Example.apk": "must look like",
+            "https://good.test@evil.test/example/apk/Example-v1.2.0.apk": "must look like",
+            "https://dl.example.test:8443/example/apk/Example-v1.2.0.apk": "must look like",
+            "https://dl.example.test/x/../example/apk/Example-v1.2.0.apk": "must look like",
+            "https://dl.example.test/example/apk/Example-v1.2.0.apk\n": "must look like",
+            "http://dl.example.test/example/apk/Example-v1.2.0.apk": "must look like",
+        }
+        for url, expect in bad.items():
+            with self.subTest(url=url):
+                self.assertIn(expect, site.apk_url_problem(url, "example", "1.2.0") or "")
+        # In the checker: a game that points at another game's APK fails.
+        path = os.path.join(self.repo.root, "games", "other", "game.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        data["release"]["apkUrl"] = ok
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        errs = site.check_site(self.repo.root)
+        self.assertIn(("games/other/game.json", "release.apkUrl is under /example/, not this game's /other/"), errs)
+
+    def test_no_apk_request_for_invalid_data(self):
+        # Data that fails the checks never reaches curl (no unchecked argument on its command line).
+        def no_head(url):
+            raise AssertionError(f"asked the server about invalid data: {url}")
+        with open(os.path.join(FIXTURE, "game.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        data["release"]["apkUrl"] = "--config=/etc/passwd"
+        self.repo.branch("deploy/example-v1.2.0", {"games/example/game.json": json.dumps(data)})
+        errs = self.repo.check("deploy/example-v1.2.0", BOT, head=no_head)
+        self.assertTrue(any("release.apkUrl" in m for _, m in errs), errs)
+
+    def test_fetch_apk_head_https_only(self):
+        fake = subprocess.CompletedProcess([], 0, "HTTP/2 200\r\n\r\n", "")
+        with mock.patch.object(site.subprocess, "run", return_value=fake) as run:
+            site.fetch_apk_head("https://x.test/a.apk")
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[argv.index("--proto") + 1], "=https")
+        self.assertEqual(argv[-1], "https://x.test/a.apk")
+
     def test_no_network_without_base(self):
         def no_head(url):
             raise AssertionError("no APK request without --base-sha")
@@ -400,7 +454,7 @@ class BuildTests(unittest.TestCase):
         shutil.copytree(FIXTURE, dest)
         with open(os.path.join(dest, "game.json"), encoding="utf-8") as f:
             data = json.load(f)
-        data["slug"] = slug
+        retarget(data, slug)
         for dotted, value in (changes or {}).items():
             set_path(data, dotted, value)
         with open(os.path.join(dest, "game.json"), "w", encoding="utf-8") as f:

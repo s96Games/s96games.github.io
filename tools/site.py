@@ -38,6 +38,8 @@ CSP = "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; fo
 BOT_LOGIN = "s96games-site-deployer[bot]"
 DEPLOY_REF = re.compile(r"^deploy/([a-z0-9-]+)-v\d+\.\d+\.\d+$")
 SLUG = re.compile(r"^[a-z0-9-]{2,32}$")
+APK_URL = re.compile(r"^https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~%-]+)*"
+                     r"/(?P<slug>[a-z0-9-]{2,32})/apk/[A-Za-z0-9][A-Za-z0-9._-]*-v(?P<version>\d+\.\d+\.\d+)\.apk\Z")
 NAME = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 ALLOWED_EXT = {".json", ".png", ".webp", ".jpg", ".md"}
 FORBIDDEN_EXT = {".svg", ".html", ".htm", ".js"}
@@ -122,6 +124,11 @@ def _check_game(root, slug, game_dir, errors):
     for shot in data.get("screenshots") or []:
         if isinstance(shot, dict) and isinstance(shot.get("src"), str):
             refs.append(shot["src"])
+    rel = data.get("release")
+    if isinstance(rel, dict) and isinstance(rel.get("apkUrl"), str) and isinstance(rel.get("version"), str):
+        problem = apk_url_problem(rel["apkUrl"], slug, rel["version"])
+        if problem:
+            errors.append((game_json, f"release.apkUrl {problem}"))
     for ref in refs:
         if not _inside(game_dir, ref):
             errors.append((game_json, f"referenced file {ref!r} is outside games/{slug}/"))
@@ -138,9 +145,23 @@ def _inside(game_dir, ref):
     return os.path.realpath(os.path.join(game_dir, ref)).startswith(base + os.sep)
 
 
+def apk_url_problem(url, slug, version):
+    """None when url is the R2 key of this game's APK (doc 20 §3): https://<host>[/<path>]/<slug>/apk/<Name>-v<version>.apk,
+    with no user info, port, query, fragment, "..", backslash or space. Otherwise what is wrong."""
+    m = APK_URL.match(url)
+    if not m or ".." in url:
+        return (f"must look like https://<download host>/{slug}/apk/<Name>-v{version}.apk "
+                "(no user info, port, query, fragment or \"..\")")
+    if m.group("slug") != slug:
+        return f"is under /{m.group('slug')}/, not this game's /{slug}/"
+    if m.group("version") != version:
+        return f"names v{m.group('version')}, but release.version is {version}"
+    return None
+
+
 def fetch_apk_head(url):
     """(status, Content-Length) from a HEAD request with curl. Raises OSError if curl cannot run."""
-    proc = subprocess.run(["curl", "-fsSI", "--max-time", "20", url],
+    proc = subprocess.run(["curl", "-fsSI", "--max-time", "20", "--proto", "=https", url],
                           capture_output=True, text=True, timeout=60)
     if proc.returncode != 0:
         raise OSError(f"curl exit {proc.returncode}")
@@ -181,8 +202,11 @@ def check_site(root, base_sha=None, head_ref=None, author=None, head_apk=fetch_a
     datas = {}
     for slug in slugs:
         game_dir = os.path.join(games_dir, slug)
+        before = len(errors)
         _check_files(root, slug, game_dir, errors)
-        datas[slug] = _check_game(root, slug, game_dir, errors)
+        data = _check_game(root, slug, game_dir, errors)
+        # The download server is asked only about valid data, so no unchecked text reaches curl.
+        datas[slug] = data if len(errors) == before else None
 
     if base_sha:
         changed = _changed_paths(root, base_sha)

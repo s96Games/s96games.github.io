@@ -1,0 +1,146 @@
+{
+ "schemaVersion": 1,
+ "slug": "harvesthaven",
+ "name": "Harvest Haven: Cozy Farm",
+ "tagline": "A cozy offline farm. No ads, no purchases, no energy bars. Just farming.",
+ "order": 0,
+ "accent": "#3f7a2e",
+ "platforms": [
+  "android"
+ ],
+ "icon": "icon.png",
+ "hero": {
+  "title": "Harvest Haven: Cozy Farm",
+  "lead": "Harvest Haven is a calm farming game that respects your time."
+ },
+ "features": [
+  {
+   "emoji": "📜",
+   "title": "A Story at Your Pace",
+   "body": "A letter from your aunt Marigold brings you to an overgrown plot, with a key, a dog called Pip and a journal missing its pages. Play the whole story, from the Prologue through six acts to the Epilogue: 26 chapters, every reward shown before you start, nothing on a timer. Skip or replay any scene."
+  },
+  {
+   "emoji": "🗺️",
+   "title": "Six Farms, One Valley",
+   "body": "Meadowbrook is where you start. Riverbend Town by the river, Sunhill Orchards with terraces, the Ironworks Quarter with planter beds, the Saltwind Coast and Highland Ranch in the mountains each have their own crops and village. The Region Map and a barge connect them."
+  },
+  {
+   "emoji": "🌾",
+   "title": "Grow Your Farm",
+   "body": "Plow, plant and harvest crops from wheat to watermelons. Drag across your fields to work many plots at once, or tap the basket to harvest everything that's ripe. The Seed Vault keeps 120 heirloom seeds to grow on every farm."
+  },
+  {
+   "emoji": "🐔",
+   "title": "Raise Animals",
+   "body": "Chickens, cows, sheep, pigs, ducks, goats, rabbits, beehives, llamas, horses, turkeys and highland cattle. Animals work faster in walled pastures, and Coops, Stables and Apiaries make room for more. Move them whenever you like."
+  },
+  {
+   "emoji": "🍳",
+   "title": "Cook and Deliver",
+   "body": "Turn your harvest into bread, cakes, cheese and more. Fill villagers' orders for bonus coins; orders never expire. Workers and haulers tend your farms while you're away, paid only on days with work."
+  },
+  {
+   "emoji": "🌸",
+   "title": "Seasons and Cozy Nights",
+   "body": "Every 14 days the season turns and your farm changes with it. Crops in season grow faster, the weather only ever helps, and weekends bring a small Happening. At night lanterns glow and fireflies drift; play at any hour."
+  }
+ ],
+ "promises": [
+  "No ads",
+  "No purchases",
+  "No energy bars",
+  "Plays offline",
+  "No tracking"
+ ],
+ "screenshots": [
+  {
+   "src": "shots/01-farm.webp",
+   "alt": "Your farm in Meadowbrook with crops and animals",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/02-harvest.webp",
+   "alt": "Harvesting a field of ripe wheat",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/06-animals.webp",
+   "alt": "Chickens, cows and sheep in their houses",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/07-story.webp",
+   "alt": "A story chapter with the rewards shown first",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/10-night.webp",
+   "alt": "The farm at night with lanterns and fireflies",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/16-region-map.webp",
+   "alt": "The Region Map with six farms",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/18-festival.webp",
+   "alt": "A seasonal festival in the village",
+   "w": 540,
+   "h": 1080
+  },
+  {
+   "src": "shots/26-seed-vault.webp",
+   "alt": "The Seed Vault's shelves of heirloom seeds",
+   "w": 540,
+   "h": 1080
+  }
+ ],
+ "install": [
+  "Download HarvestHaven-vx.y.z.apk below on your phone.",
+  "Open it. If asked, allow \"Install unknown apps\" for your browser or file manager.",
+  "Tap Install (or Update), then open Harvest Haven."
+ ],
+ "privacy": [
+  "Plays fully offline. No ads, no accounts, no tracking.",
+  "The game goes online only when you tap Check for updates, to download from this site's download server.",
+  "Your farm stays on your phone."
+ ],
+ "release": null,
+ "history": [
+  {
+   "version": "3.1.0",
+   "name": "Updates from inside the game"
+  },
+  {
+   "version": "3.0.0",
+   "name": "Home"
+  },
+  {
+   "version": "2.2.0",
+   "name": "The Letter"
+  },
+  {
+   "version": "2.1.0",
+   "name": "Room to breathe"
+  },
+  {
+   "version": "2.0.1",
+   "name": ""
+  },
+  {
+   "version": "2.0.0",
+   "name": ""
+  },
+  {
+   "version": "1.1.0",
+   "name": ""
+  }
+ ]
+}

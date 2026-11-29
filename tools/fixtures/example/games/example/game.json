@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "slug": "example",
+  "name": "Example Game",
+  "tagline": "A small farming game used to test the site.",
+  "order": 10,
+  "accent": "#3f7a2e",
+  "platforms": ["android", "web"],
+  "icon": "icon.png",
+  "hero": {
+    "title": "Example Game",
+    "lead": "Grow **crops** and visit neighbours in a quiet valley. Plays offline."
+  },
+  "features": [
+    {"emoji": "🌾", "title": "FARMING", "body": "Plant, water and harvest **fields** at your own pace."},
+    {"emoji": "🐔", "title": "ANIMALS", "body": "Keep chickens, cows and sheep in tidy houses."}
+  ],
+  "promises": ["No ads", "No tracking"],
+  "screenshots": [
+    {"src": "shots/1.webp", "alt": "A green field under a blue sky", "w": 540, "h": 1080}
+  ],
+  "install": ["Download the APK.", "Open it and allow installs from this source if asked."],
+  "privacy": ["Plays fully offline.", "No accounts and no tracking."],
+  "release": {
+    "version": "1.2.0",
+    "versionCode": 1002000,
+    "date": "2026-12-05",
+    "name": "Spring Update",
+    "apkUrl": "https://dl.example.test/example/apk/Example-v1.2.0.apk",
+    "sha256": "3b3aa4dea0ee3f510dd6b2f0a721f7df3980e38fb56e06db43fe575f2586d637",
+    "sizeBytes": 1048576,
+    "minAndroid": 7,
+    "highlights": [
+      {"section": "What's new", "title": "New field", "body": "A second field opens in spring."}
+    ]
+  },
+  "history": [
+    {"version": "1.1.0", "name": "Autumn Harvest"}
+  ]
+}

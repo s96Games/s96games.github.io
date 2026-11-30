@@ -15,6 +15,7 @@ done
 [[ "$SLUG" =~ ^[a-z0-9-]{2,32}$ ]] || fail "SLUG '$SLUG' is not a game slug"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "VERSION '$VERSION' is not x.y.z"
 [ -f "$SRC/games/$SLUG/game.json" ] || fail "$SRC/games/$SLUG/game.json is missing"
+SRC="$(cd "$SRC" && pwd)" # absolute: the script works inside its clone of the site repo below
 SITE_REMOTE="${SITE_REMOTE:-https://github.com/$SITE_REPO.git}"
 GH_BIN="${GH_BIN:-gh}"
 BRANCH="deploy/$SLUG-v$VERSION"

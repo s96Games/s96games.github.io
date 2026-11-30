@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://s96games.github.io/schema/game.schema.json",
+  "title": "game.json (schemaVersion 1)",
+  "description": "The data one game repo ships for its page on the org site. Text fields are plain text; the renderer escapes HTML.",
+  "type": "object",
+  "required": ["schemaVersion", "slug", "name", "tagline", "order", "accent", "platforms", "icon", "hero", "features", "promises", "screenshots", "install", "privacy", "release", "history"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "slug": {"type": "string", "pattern": "^[a-z0-9-]{2,32}$"},
+    "name": {"type": "string", "maxLength": 40},
+    "tagline": {"type": "string", "maxLength": 120},
+    "order": {"type": "integer", "minimum": 0, "maximum": 999},
+    "accent": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+    "platforms": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {"type": "string", "enum": ["android", "web", "ios", "windows", "macos", "linux"]}
+    },
+    "icon": {"type": "string", "pattern": "^([a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.(png|webp)$"},
+    "hero": {
+      "type": "object",
+      "required": ["title", "lead"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"type": "string", "maxLength": 80},
+        "lead": {"type": "string", "maxLength": 400}
+      }
+    },
+    "features": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "required": ["emoji", "title", "body"],
+        "additionalProperties": false,
+        "properties": {
+          "emoji": {"type": "string", "maxLength": 8},
+          "title": {"type": "string", "maxLength": 60},
+          "body": {"type": "string", "maxLength": 400}
+        }
+      }
+    },
+    "promises": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {"type": "string", "maxLength": 40}
+    },
+    "screenshots": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["src", "alt", "w", "h"],
+        "additionalProperties": false,
+        "properties": {
+          "src": {"type": "string", "pattern": "^([a-z0-9][a-z0-9._-]*/)*[a-z0-9][a-z0-9._-]*\\.(webp|jpg|png)$"},
+          "alt": {"type": "string", "minLength": 1, "maxLength": 160},
+          "w": {"type": "integer", "minimum": 1, "maximum": 4000},
+          "h": {"type": "integer", "minimum": 1, "maximum": 4000}
+        }
+      }
+    },
+    "install": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {"type": "string", "maxLength": 200}
+    },
+    "privacy": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {"type": "string", "maxLength": 300}
+    },
+    "release": {
+      "type": ["object", "null"],
+      "required": ["version", "versionCode", "date", "name", "apkUrl", "sha256", "sizeBytes", "minAndroid", "highlights"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"type": "string", "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$"},
+        "versionCode": {"type": "integer", "minimum": 1},
+        "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "name": {"type": "string", "maxLength": 80},
+        "apkUrl": {"type": "string", "pattern": "^https://[^\\s?#]+/[a-z0-9-]{2,32}/apk/[^/?#\\s]+\\.apk$"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "sizeBytes": {"type": "integer", "minimum": 1, "maximum": 134217728},
+        "minAndroid": {"type": "integer", "minimum": 1, "maximum": 10},
+        "highlights": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "required": ["section", "title", "body"],
+            "additionalProperties": false,
+            "properties": {
+              "section": {"type": "string", "maxLength": 30},
+              "title": {"type": "string", "maxLength": 80},
+              "body": {"type": "string", "maxLength": 500}
+            }
+          }
+        }
+      }
+    },
+    "history": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["version", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "version": {"type": "string", "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$"},
+          "name": {"type": "string", "maxLength": 80}
+        }
+      }
+    }
+  }
+}

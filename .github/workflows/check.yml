@@ -1,0 +1,51 @@
+# Site check (doc 20 §4.4). Runs on pull requests to main. The job name site-check is the
+# required status check in the protect-main ruleset. The checker is the one on main
+# (base/tools), so a PR cannot loosen its own rules; the bootstrap PR uses its own tools.
+name: Site check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site-check:
+    name: site-check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the PR merge commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check the games and the path rules
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          TOOLS=base/tools
+          [ -f base/tools/site.py ] || TOOLS=pr/tools
+          cd pr && python3 "../$TOOLS/site.py" check --root . --base-sha "$BASE_SHA" --head-ref "$HEAD_REF" --author "$AUTHOR"
+
+      - name: Run the tests and a test build
+        run: |
+          python3 pr/tools/test_site.py
+          python3 pr/tools/site.py build --root pr --out "$RUNNER_TEMP/_site"

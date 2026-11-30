@@ -19,7 +19,7 @@ App's credentials:
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `SITE_APP_PRIVATE_KEY` | the App's private key (`.pem` content) |
-| Variable | `SITE_APP_ID` | the App ID |
+| Variable | `SITE_APP_CLIENT_ID` | the App's Client ID (starts with `Iv`) |
 
 It also needs its own download server for the APK (doc 20 §3: `R2_*` secrets and variables,
 its own R2 token and its own `<slug>/` prefix in the bucket), because `game.json` links to the
@@ -32,7 +32,7 @@ The token is minted in the job that runs the script, scoped to this repo:
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.SITE_APP_ID }}
+          client-id: ${{ vars.SITE_APP_CLIENT_ID }}
           private-key: ${{ secrets.SITE_APP_PRIVATE_KEY }}
           owner: s96Games
           repositories: s96games.github.io

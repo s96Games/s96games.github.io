@@ -103,7 +103,7 @@
   }
  ],
  "install": [
-  "Download HarvestHaven-vx.y.z.apk below on your phone.",
+  "Download HarvestHaven-v3.1.0.apk below on your phone.",
   "Open it. If asked, allow \"Install unknown apps\" for your browser or file manager.",
   "Tap Install (or Update), then open Harvest Haven."
  ],
@@ -112,8 +112,53 @@
   "The game goes online only when you tap Check for updates, to download from this site's download server.",
   "Your farm stays on your phone."
  ],
- "release": null,
+ "release": {
+  "version": "3.1.0",
+  "versionCode": 3001000,
+  "date": "2026-11-30",
+  "name": "Updates from inside the game",
+  "apkUrl": "https://pub-0d3d036e1fdf45d3ab1a0439bab163c4.r2.dev/harvesthaven/apk/HarvestHaven-v3.1.0.apk",
+  "sha256": "3841bfd992a6c48aad91b5263b365dd6aec62fe76e94c1444340c3508adfd00c",
+  "sizeBytes": 29953110,
+  "minAndroid": 7,
+  "highlights": [
+   {
+    "section": "What's new",
+    "title": "Check for updates",
+    "body": "in ⚙️ → About, privacy and licenses: see whether a newer version is out and what's new, **Download** it with a progress bar (Cancel any time), and **Install** it through Android's own installer. Your farm is saved first and kept."
+   },
+   {
+    "section": "What's new",
+    "title": "Safe downloads",
+    "body": "Every download is checked against the checksum published with the release; a damaged one is deleted and never installed. Android also refuses any APK not signed with Harvest Haven's own key."
+   },
+   {
+    "section": "What's new",
+    "title": "A home on the web",
+    "body": "Harvest Haven has its own page, s96games.github.io/harvesthaven, with screenshots, what's new and the download button."
+   },
+   {
+    "section": "Your privacy",
+    "title": "Online only when you tap",
+    "body": "The game now has two Android permissions, used only when you tap Check for updates, Download or Install: internet (to ask Harvest Haven's download server on Cloudflare R2 for the newest version and download it) and install apps (to hand the update to Android's installer). It never checks by itself, sends nothing about you or your farm, and still plays fully offline."
+   },
+   {
+    "section": "Your privacy",
+    "title": "Nothing left behind",
+    "body": "Update files are deleted the next time the game starts, so they never fill your Android backup."
+   },
+   {
+    "section": "Good to know",
+    "title": "Coming from 3.0.0 or older?",
+    "body": "Download 3.1.0 once from the game's page; after that, updates work from inside the game."
+   }
+  ]
+ },
  "history": [
+  {
+   "version": "3.1.0",
+   "name": "Updates from inside the game"
+  },
   {
    "version": "3.0.0",
    "name": "Home"

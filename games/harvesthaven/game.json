@@ -103,7 +103,7 @@
   }
  ],
  "install": [
-  "Download HarvestHaven-v3.2.0.apk below on your phone.",
+  "Download HarvestHaven-v3.2.1.apk below on your phone.",
   "Open it. If asked, allow \"Install unknown apps\" for your browser or file manager.",
   "Tap Install (or Update), then open Harvest Haven."
  ],
@@ -113,78 +113,32 @@
   "Your farm stays on your phone. Optional cloud save encrypts it on your phone first: nobody else can read it, not even us, as long as your password is strong and only you know it."
  ],
  "release": {
-  "version": "3.2.0",
-  "versionCode": 3002000,
+  "version": "3.2.1",
+  "versionCode": 3002001,
   "date": "2026-12-09",
-  "name": "Your farm, safe in the cloud",
-  "apkUrl": "https://pub-0d3d036e1fdf45d3ab1a0439bab163c4.r2.dev/harvesthaven/apk/HarvestHaven-v3.2.0.apk",
-  "sha256": "c0b386ab58b96143d8fea5a493e6bb357c7f95b31be64e0718b8b42090845655",
+  "name": "The full privacy policy",
+  "apkUrl": "https://pub-0d3d036e1fdf45d3ab1a0439bab163c4.r2.dev/harvesthaven/apk/HarvestHaven-v3.2.1.apk",
+  "sha256": "e28d40eab3b4834faa3cf4e01351fbe278182ed9932a25fc62b5edacda20afcc",
   "sizeBytes": 30066174,
   "minAndroid": 7,
   "highlights": [
    {
-    "section": "What's new",
-    "title": "Optional cloud save",
-    "body": "Create an account with your email and a password under ⚙️ → Save, backup and cloud save, and your farm is kept safe online. Reinstall the game or get a new phone, sign in, and your farm comes back. You don't need an account to play: without one, everything works exactly as before."
-   },
-   {
-    "section": "What's new",
-    "title": "Your farm is locked with your password",
-    "body": "Your farm is encrypted on your phone before it is uploaded, with a key made from your password. We store only the locked copy: nobody else can read it, not even us, as long as your password is strong and only you know it."
-   },
-   {
-    "section": "What's new",
-    "title": "A recovery code",
-    "body": "When you create an account you get a recovery code. Write it down or save it as a file: if you forget your password, it's the way back into your cloud farm."
-   },
-   {
-    "section": "What's new",
-    "title": "Never lose a farm",
-    "body": "If this phone and the cloud have different farms, you choose which one to keep, and the other is saved as a copy you can restore. The cloud also keeps older copies from earlier days."
-   },
-   {
-    "section": "What's new",
-    "title": "Your account, your choice",
-    "body": "Change your password, get a new recovery code, export your account data, sign out, or delete your account and everything stored with it, all from the game."
+    "section": "Better than before",
+    "title": "Read the full privacy policy",
+    "body": "⚙️ → About, privacy and licenses now links to the complete privacy policy on Harvest Haven's web page."
    },
    {
     "section": "Better than before",
-    "title": "A tidier bottom bar",
-    "body": "Five buttons instead of eight: Tap, Tools, Shop, Barn and More. Plow, Plant, Harvest and Move are in the Tools tray, one tap away, and the Tools button shows the tool you're using. Every button is bigger and easier to hit."
-   },
-   {
-    "section": "Better than before",
-    "title": "Typing is easier",
-    "body": "Panels move up above the keyboard, so you always see the field you're typing in. Email fields open the email keyboard, Enter jumps to the next field, and Show password sits right next to the password."
-   },
-   {
-    "section": "Better than before",
-    "title": "Full-screen pages",
-    "body": "Goals, achievements, the barn, deliveries, the kitchen, settings and other pages that don't need the farm now open full screen, with more room to read. The shop and anything you place on the farm still open from the bottom."
-   },
-   {
-    "section": "Better than before",
-    "title": "Forgot your password?",
-    "body": "It's now a link under the password instead of a tab."
-   },
-   {
-    "section": "Better than before",
-    "title": "All tabs in view",
-    "body": "Tabs no longer scroll sideways; they wrap onto a second line, so you can see every tab (in the barn, the shop and goals) at a glance."
-   },
-   {
-    "section": "Better than before",
-    "title": "Smoother long lists",
-    "body": "The barn, kitchen, deliveries, achievements and settings pages draw with far less work for the phone."
-   },
-   {
-    "section": "Your privacy",
-    "title": "Online only when you sign in",
-    "body": "Without an account the game still goes online only when you tap Check for updates. With cloud save on, it syncs your locked farm in the background with Harvest Haven's cloud save server (Cloudflare, with the database on Neon)."
+    "title": "Plainer privacy texts",
+    "body": "The About page and the update screen say \"Harvest Haven's download server\" and \"cloud save server\" without naming the hosting companies. Nothing about what goes online changed."
    }
   ]
  },
  "history": [
+  {
+   "version": "3.2.1",
+   "name": "The full privacy policy"
+  },
   {
    "version": "3.2.0",
    "name": "Your farm, safe in the cloud"

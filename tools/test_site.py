@@ -668,6 +668,39 @@ class BuildTests(unittest.TestCase):
             for link in links:
                 self.assertEqual(link, "https://dl.example.test/example/apk/Example-v1.2.0.apk", path)
 
+    def test_moved_game_forwards_its_pages(self):
+        self.add_game("newname", {"name": "New Name"})
+        with open(os.path.join(self.site, "moved.json"), "w", encoding="utf-8") as f:
+            json.dump({"oldname": "newname"}, f)
+        self.build()
+        page = self.read("oldname/index.html")
+        self.assertIn('<meta http-equiv="refresh" content="0; url=../newname/">', page)
+        self.assertIn('href="https://s96games.github.io/newname/"', page)
+        self.assertIn("New Name has moved", page)
+        privacy = self.read("oldname/privacy/index.html")
+        self.assertIn('url=../../newname/privacy/', privacy)
+        self.assertNotIn("oldname", self.read("games.json"), "the old slug is not listed as a game")
+
+    def test_moved_rules(self):
+        self.add_game("newname")
+        self.add_game("still")
+        cases = [
+            ({"still": "newname"}, "still has games/still/"),
+            ({"gone": "missing"}, "there is no games/missing/"),
+            ({"Bad Slug": "newname"}, "slugs must match"),
+            ({"a1": "newname", "newname": "still"}, "still has games/newname/"),
+        ]
+        for moved, want in cases:
+            with open(os.path.join(self.site, "moved.json"), "w", encoding="utf-8") as f:
+                json.dump(moved, f)
+            errors = [m for _, m in site.check_site(self.site)]
+            self.assertTrue(any(want in m for m in errors), f"{moved}: {errors}")
+            with self.assertRaises(site.BuildError):
+                self.build()
+        with open(os.path.join(self.site, "moved.json"), "w", encoding="utf-8") as f:
+            f.write("[1]")
+        self.assertTrue(any("unreadable" in m for _, m in site.check_site(self.site)))
+
     def test_accent_css(self):
         self.assertIn("--accent: #3f7a2e; --on-accent: #ffffff;", site.accent_css("#3f7a2e"))
         self.assertIn("--on-accent: #111111;", site.accent_css("#f0e68c"))

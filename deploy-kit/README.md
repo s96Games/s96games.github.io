@@ -7,7 +7,7 @@ game's release workflow runs it with a GitHub App token. It clones this repo, re
 
 - Version: `VERSION` (currently `1`). The script's second line (after the shebang) says `# site-deploy v1`.
 - The game repo's copy must be byte-identical to this one: `cmp deploy-kit/site-deploy.sh <game repo>/tools/ci/site-deploy.sh`.
-- Harvest Haven (`s96Games/harvesthaven`) is the reference user: `tools/ci/release_data.py`
+- Sunday Acre (formerly Harvest Haven, repo `s96Games/harvesthaven`) is the reference user: `tools/ci/release_data.py`
   writes the data, `.github/workflows/release-v2.yml` (job `site`) runs the script.
 
 ## What a game repo needs

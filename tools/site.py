@@ -14,6 +14,11 @@ build checks the sites first (so it renders only valid data), then writes the st
 index.html, games.json, 404.html, static/, and per game <slug>/index.html, <slug>/accent.css,
 <slug>/icon.png, <slug>/shots/*, plus <slug>/privacy/index.html when privacy.md exists.
 --extra-games DIR adds DIR/games/* (for previews such as the game repo's release_data output).
+
+moved.json (optional, at the root) renames a game's address: {"old-slug": "new-slug"}. build
+writes <old>/index.html and <old>/privacy/index.html that forward to the new pages, so old links
+keep working. check refuses an old slug that is still a games/ folder, a new slug that isn't one,
+and chains (a new slug that is itself moved).
 """
 import argparse
 import html
@@ -247,6 +252,7 @@ def check_site(root, base_sha=None, head_ref=None, author=None, head_apk=fetch_a
             elif length != size:
                 errors.append((f"games/{slug}/game.json",
                                f"APK Content-Length {length} does not match sizeBytes {size}"))
+    errors += check_moved(root, set(slugs))
     return errors
 
 
@@ -476,6 +482,52 @@ def _copy(src, dst):
     shutil.copyfile(src, dst)
 
 
+def load_moved(root):
+    """moved.json as {old: new}, or {} when there is none. Raises ValueError when unreadable."""
+    path = os.path.join(root, "moved.json")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+        raise ValueError("moved.json must be an object of slug strings")
+    return data
+
+
+def check_moved(root, slugs):
+    """Problems with moved.json, given the game folders that exist."""
+    errors = []
+    try:
+        moved = load_moved(root)
+    except (OSError, ValueError) as e:
+        return [("moved.json", f"unreadable: {e}")]
+    for old, new in moved.items():
+        if not SLUG.match(old) or not SLUG.match(new):
+            errors.append(("moved.json", f"{old!r} -> {new!r}: slugs must match {SLUG.pattern}"))
+        elif old in slugs:
+            errors.append(("moved.json", f"{old!r} still has games/{old}/; remove the folder when it moves"))
+        elif new not in slugs:
+            errors.append(("moved.json", f"{old!r} moves to {new!r}, but there is no games/{new}/"))
+        elif new in moved:
+            errors.append(("moved.json", f"{old!r} moves to {new!r}, which moves again; point it at the end"))
+    return errors
+
+
+def render_moved(old, new, name, privacy):
+    """A page at /<old>/ (or /<old>/privacy/) that forwards to /<new>/ (or its privacy page)."""
+    target = f"../../{new}/privacy/" if privacy else f"../{new}/"
+    root = "../../" if privacy else "../"
+    body = (f'<h1>{esc(name)} has moved</h1>\n'
+            f'<p>This page is now at <a href="{target}">s96games.github.io/{esc(new)}/{"privacy/" if privacy else ""}</a>.</p>')
+    return _page(
+        title=f"{name} has moved · s96games",
+        description=f"{name} has a new address",
+        root=root,
+        body=body,
+        extra_head=f'<meta http-equiv="refresh" content="0; url={target}">\n<link rel="canonical" href="https://s96games.github.io/{esc(new)}/{"privacy/" if privacy else ""}">',
+    )
+
+
 def build(root, out, extra_games=()):
     bases = [root, *extra_games]
     problems = []
@@ -514,6 +566,14 @@ def build(root, out, extra_games=()):
             "url": f"{slug}/",
             "version": data["release"]["version"] if data["release"] else None,
         })
+
+    for old, new in load_moved(root).items():
+        _, data = games[new]
+        for privacy in (False, True):
+            folder = os.path.join(out, old, "privacy") if privacy else os.path.join(out, old)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "index.html"), "w", encoding="utf-8") as f:
+                f.write(render_moved(old, new, data["name"], privacy))
 
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(render_index([(slug, data) for slug, (_, data) in ordered]))
